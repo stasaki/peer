@@ -1,0 +1,62 @@
+#!/bin/sh
+# Configure script for peer: detect a usable OpenMP setup and generate
+# src/Makevars from src/Makevars.in.
+#
+# - On platforms where R already knows how to enable OpenMP
+#   (SHLIB_OPENMP_CXXFLAGS is non-empty, e.g. Linux), just use that.
+# - On macOS, Apple Clang ships without an OpenMP runtime. If Homebrew's
+#   libomp is installed, wire it up manually. Otherwise, build without
+#   OpenMP and let the package fall back to single-threaded execution
+#   (PEER_getNThreads() will report 1).
+
+: "${R_HOME=$(R RHOME)}"
+if [ -z "${R_HOME}" ]; then
+  echo "Could not determine R_HOME" >&2
+  exit 1
+fi
+
+OPENMP_FLAG=$("${R_HOME}/bin/R" CMD config SHLIB_OPENMP_CXXFLAGS 2>/dev/null)
+
+OPENMP_CXXFLAGS=""
+OPENMP_LIBS=""
+
+if [ -n "${OPENMP_FLAG}" ]; then
+  OPENMP_CXXFLAGS="${OPENMP_FLAG}"
+  OPENMP_LIBS="${OPENMP_FLAG}"
+elif [ "$(uname -s)" = "Darwin" ]; then
+  LIBOMP_PREFIX=""
+
+  if command -v brew >/dev/null 2>&1; then
+    LIBOMP_PREFIX=$(brew --prefix libomp 2>/dev/null)
+  fi
+
+  if [ -z "${LIBOMP_PREFIX}" ] || [ ! -d "${LIBOMP_PREFIX}" ]; then
+    for candidate in /opt/homebrew/opt/libomp /usr/local/opt/libomp; do
+      if [ -d "${candidate}" ]; then
+        LIBOMP_PREFIX="${candidate}"
+        break
+      fi
+    done
+  fi
+
+  if [ -n "${LIBOMP_PREFIX}" ] && [ -d "${LIBOMP_PREFIX}" ]; then
+    echo "configure: found libomp at ${LIBOMP_PREFIX}, enabling OpenMP" >&2
+    OPENMP_CXXFLAGS="-Xclang -fopenmp -I${LIBOMP_PREFIX}/include"
+    OPENMP_LIBS="-L${LIBOMP_PREFIX}/lib -lomp -Wl,-rpath,${LIBOMP_PREFIX}/lib"
+  else
+    echo "----------------------------------------------------------------" >&2
+    echo "configure: libomp not found - building peer WITHOUT OpenMP." >&2
+    echo "  PEER will run single-threaded and PEER_setNThreads() will have" >&2
+    echo "  no effect. To enable multicore support on macOS, install" >&2
+    echo "  Homebrew's libomp and reinstall this package:" >&2
+    echo "" >&2
+    echo "    brew install libomp" >&2
+    echo "----------------------------------------------------------------" >&2
+  fi
+fi
+
+sed -e "s|@OPENMP_CXXFLAGS@|${OPENMP_CXXFLAGS}|" \
+    -e "s|@OPENMP_LIBS@|${OPENMP_LIBS}|" \
+    src/Makevars.in > src/Makevars
+
+exit 0

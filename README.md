@@ -56,6 +56,32 @@ OMP_NUM_THREADS=4 Rscript my_script.R
 
 Five hot loops in the variational update are parallelized with OpenMP. The default thread count follows `OMP_NUM_THREADS` (or all available cores if unset).
 
+To confirm multithreading is active, check `PEER_getNThreads(model)` or the
+`threads=N` value printed by `PEER_update()`. If it reports `1` regardless of
+`PEER_setNThreads()`, the package was built without OpenMP support (see
+below).
+
+### macOS setup
+
+Apple Clang does not ship an OpenMP runtime, so `peer` needs Homebrew's
+`libomp` to build with multicore support:
+
+```bash
+brew install libomp
+```
+
+The package's `configure` script detects `libomp` automatically at install
+time, so just (re)install afterwards:
+
+```r
+remotes::install_github("RushAlz/peer")
+```
+
+If `libomp` isn't found, `peer` still installs and runs correctly, but
+single-threaded — `PEER_getNThreads()` will report `1` and
+`PEER_setNThreads()` will have no effect. A message is printed at
+`library(peer)` time when this is the case.
+
 ## Reproducibility
 
 Random initialization uses R's `set.seed()`, so results are fully reproducible:
