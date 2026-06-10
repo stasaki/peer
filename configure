@@ -17,6 +17,14 @@ fi
 
 OPENMP_FLAG=$("${R_HOME}/bin/R" CMD config SHLIB_OPENMP_CXXFLAGS 2>/dev/null)
 
+# `R CMD config` prints "ERROR: no information for variable '...'" (with
+# exit status 0) on platforms/R versions where SHLIB_OPENMP_CXXFLAGS isn't a
+# known Makeconf variable (e.g. some macOS builds). Treat that the same as
+# "no flag available".
+case "${OPENMP_FLAG}" in
+  *ERROR*) OPENMP_FLAG="" ;;
+esac
+
 OPENMP_CXXFLAGS=""
 OPENMP_LIBS=""
 
